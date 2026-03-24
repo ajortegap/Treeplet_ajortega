@@ -1,0 +1,444 @@
+esphome:
+  name: treepletbase02
+  friendly_name: TreepletBase02
+  platformio_options:
+    board_build.flash_mode: dio
+    board_build.mcu: esp32c3
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: arduino
+    version: recommended
+
+# Enable logging
+logger:
+  #level: VERY_VERBOSE
+  #baud_rate: 115200
+  level: DEBUG
+  baud_rate: 0
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "iRlllq8BlgOS+viCIKbP5Cnli7O/GACQyM6SNkFlF8c="
+
+ota:
+  - platform: esphome
+    password: "74ba9f671d597ea8abe833346b810dd3"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Treepletbase02 Fallback Hotspot"
+    password: "Showboat0"
+
+captive_portal:
+# -----------------------------------------------------------------------------
+# ENTRADAS BINARIAS (BINARY SENSORS)
+# -----------------------------------------------------------------------------
+binary_sensor:
+  # Estado de conexión WiFi
+  - platform: status
+    name: "Estado Conexión"
+    icon: mdi:lan-connect
+# =============================================================================
+web_server:
+  version: 3
+  sorting_groups:
+    - id: sorting_group_time_settings
+      name: "Time Settings"
+      sorting_weight: 10
+    - id: sorting_group_number_settings
+      name: "Number settings"
+      sorting_weight: 20   
+# =============================================================================    
+
+# =============================================================================
+# CONFIGURACIÓN I2C 
+# =============================================================================
+i2c:
+  sda: GPIO0
+  scl: GPIO1
+  scan: true
+  frequency: 400kHz
+  id: bus_i2c
+# -----------------------------------------------------------------------------
+# TEXT SENSORS (Información del sistema)
+# -----------------------------------------------------------------------------
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "Dirección IP"
+      icon: mdi:ip-network
+    ssid:
+      name: "Red WiFi"
+      icon: mdi:wifi
+    mac_address:
+      name: "Dirección MAC"
+      icon: mdi:identifier
+  - platform: version
+    name: "Versión ESPHome"
+    icon: mdi:package-up
+
+  - platform: template
+    name: "Último Mensaje UART"
+    id: ultimo_mensaje
+    icon: mdi:text-box-outline
+# -----------------------------------------------------------------------------
+# BOTÓN DE REINICIO
+# -----------------------------------------------------------------------------
+button:
+  - platform: restart
+    name: "Reiniciar ESP32-C3"
+    entity_category: diagnostic
+    icon: mdi:restart
+
+  - platform: safe_mode
+    name: "Modo Seguro"
+    entity_category: diagnostic
+    icon: mdi:shield-check
+
+# =============================================================================
+# ---------------- UART ----------------
+# =============================================================================
+uart:
+  - id: mod_uart
+    rx_pin: GPIO21
+    tx_pin: GPIO20
+    baud_rate: 4800
+    data_bits: 8
+    parity: NONE
+    stop_bits: 1
+
+  - id: mod_uart2
+    rx_pin: GPIO18
+    tx_pin: GPIO19
+    baud_rate: 9600
+    #data_bits: 8
+    #parity: NONE
+    #stop_bits: 1
+
+modbus:
+  send_wait_time: 500ms
+  uart_id: mod_uart
+  id: mod_bus
+
+modbus_controller:
+- id: sdm
+  modbus_id: mod_bus
+  command_throttle: 100ms
+  setup_priority: -10
+  update_interval: 30s
+
+# -----------------------------------------------------------------------------
+# SENSOR DE TEMPERATURA INTERNA DEL CHIP
+# -----------------------------------------------------------------------------
+
+sensor:
+  - platform: internal_temperature
+    name: "Temperatura Interna"
+    update_interval: 60s
+    entity_category: diagnostic
+    icon: mdi:thermometer
+
+  # Sensor de WiFi - Intensidad de señal
+  - platform: wifi_signal
+    name: "Señal WiFi"
+    update_interval: 60s
+    unit_of_measurement: "dBm"
+    icon: mdi:wifi-strength-2
+
+# Example configuration entry for I²C
+  - platform: ina2xx_i2c
+    id: my_charge_sensor
+    model: INA228
+    address: 0x40
+    shunt_resistance: 0.010 ohm
+    max_current: 10 A
+    adc_range: 0
+    update_interval: 60s
+    current:
+      name: "INA228 Current"
+      id: ina_current
+    bus_voltage:
+      name: "INA228 Bus Voltage"
+      id: ina_bus_voltage
+    charge:
+      name: "INA228 Charge"
+      id: ina_charge
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Humedad
+    name: "Humedad"
+    address: 0x0000
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "%"
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Temperatura
+    name: "Temp"
+    address: 0x0001
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "°C"
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Conductividad
+    name: "Conductividad"
+    address: 0x0002
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "us/cm"
+    filters:
+      - multiply: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_PH
+    name: "PH"
+    address: 0x0003
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Nitrogeno
+    name: "Nitrogeno"
+    address: 0x0004
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "mg/kg"
+    filters:
+      - multiply: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Fosforo
+    name: "Fosforo"
+    address: 0x0005
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "mg/kg"
+    filters:
+      - multiply: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Potasio
+    name: "Potasio"
+    address: 0x0006
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "mg/kg"
+    filters:
+      - multiply: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_Salinidad
+    name: "Salinidad"
+    address: 0x0007
+    #register_type: holding
+    offset: 0
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "mg/L"
+    filters:
+      - multiply: 1
+  
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_TDS
+    name: "TDS suelo"
+    address: 0x0008
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+    accuracy_decimals: 1
+    unit_of_measurement: "mg/L"
+    filters:
+      - multiply: 1
+ 
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_FactorConductividad
+    name: "Factor Conductividad"
+    address: 0x0022
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_FactorSalinidad
+    name: "Factor Salinidad"
+    address: 0x0023
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_FactorTDS
+    name: "Factor TDS"
+    address: 0x0024
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_OffSetTemp
+    name: "OffSet Temperatura"
+    address: 0x0050
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_OffSetHum
+    name: "OffSet Humedad"
+    address: 0x0051
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_OffSetConduc
+    name: "OffSet Conductividad"
+    address: 0x0052
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_OffSetPH
+    name: "OffSet PH"
+    address: 0x0053
+    #register_type: holding
+    offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_NFactorHighByte
+    name: "Nitrogen(N) factor high byte"
+    address: 0x04E8
+    #register_type: holding
+    #offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_NFactorLowByte
+    name: "Nitrogen(N) factor low byte"
+    address: 0x04E9
+    #register_type: holding
+    #offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: sdm
+    id: S_NOffset
+    name: "Nitrogen(N) Offset"
+    address: 0x04EA
+    #register_type: holding
+    #offset: 0   
+    register_type: read
+    value_type: U_WORD
+
+# =============================================================================   
+# ---------------- ENVÍO PERIÓDICO ----------------
+# ---------------- TIEMPO (SNTP) ----------------
+time:
+  - platform: sntp
+    id: reloj_sntp
+    timezone: Europe/Madrid   # cambia si es necesario
+interval:
+  - interval: 30s
+    then:
+      - lambda: |-
+          // Obtener hora actual
+          auto now = id(reloj_sntp).now();
+          if (!now.is_valid()) return;
+
+          // Formatear mensaje HH:MM:SS
+          //char mensaje[32];
+          //snprintf(mensaje, sizeof(mensaje),"Hora: %02d:%02d:%02d",now.hour, now.minute, now.second);
+
+          // Obtener valores Modbus
+          float temp    = id(S_Temperatura).state;
+          float humedad = id(S_Humedad).state;
+
+          // Obtener valores INA228
+          float corriente = id(ina_current).state;
+          float voltaje   = id(ina_bus_voltage).state;
+          float carga     = id(ina_charge).state;
+
+          // Formato: YYYYMMDDHHMMSS-Temp-Humedad-Corriente-Voltaje-Carga
+          char mensaje[256];
+          snprintf(mensaje, sizeof(mensaje),
+                   "%04d%02d%02d%02d%02d%02d-%.2f-%.2f-%.8f-%.4f-%.8f",
+                   now.year, now.month, now.day_of_month,
+                   now.hour, now.minute, now.second,
+                   temp, humedad,
+                   corriente, voltaje, carga);
+          
+          // 1️⃣ Mostrar en el LOG
+          ESP_LOGI("HORA", "%s", mensaje);
+
+          // 2️⃣ Enviar por UART (con salto de línea)
+          id(mod_uart2).write_str(mensaje);
+          id(mod_uart2).write_str("\n");
+
+          // 2️⃣ Actualizar text_sensor interno de ESPHome
+          id(ultimo_mensaje).publish_state(mensaje);
